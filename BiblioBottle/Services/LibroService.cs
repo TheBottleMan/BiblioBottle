@@ -2,22 +2,43 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using BiblioBottle.Models;
+using BiblioBottle.Repositories;
 
 namespace BiblioBottle.Services;
 
 public class LibroService
 {
-    private readonly List<Libro> _libros = new List<Libro>();
+    private readonly ILibroRepository _repositorio;
 
-    public void AgregarLibro(Libro libro)
+    public LibroService(ILibroRepository repositorio)
     {
-        if (libro == null) return;
-        _libros.Add(libro);
+        _repositorio = repositorio ?? throw new ArgumentNullException(nameof(repositorio));
     }
 
-    public bool EliminarLibro(int id)
+    public long AgregarLibro(Libro libro)
     {
-        Libro? libro = _libros.FirstOrDefault(l => l.Id == id);
+        ArgumentNullException.ThrowIfNull(libro);
+        if (string.IsNullOrWhiteSpace(libro.Titulo))
+            throw new ArgumentException("El título del libro es obligatorio.", nameof(libro));
+        if (string.IsNullOrWhiteSpace(libro.Autor))
+            throw new ArgumentException("El autor del libro es obligatorio.", nameof(libro));
+        if (string.IsNullOrWhiteSpace(libro.Isbn))
+            throw new ArgumentException("El ISBN del libro es obligatorio.", nameof(libro));
+        if (libro.Anio <= 0)
+            throw new ArgumentOutOfRangeException(nameof(libro.Anio), "El año debe ser mayor que cero.");
+
+        return _repositorio.Crear(libro);
+    }
+
+    public bool ActualizarLibro(Libro libro)
+    {
+        ArgumentNullException.ThrowIfNull(libro);
+        return _repositorio.Actualizar(libro);
+    }
+
+    public bool EliminarLibro(long id)
+    {
+        Libro? libro = _repositorio.ObtenerPorId(id);
         if (libro == null) return false;
 
         if (!libro.Disponible)
@@ -26,64 +47,75 @@ public class LibroService
             return false;
         }
 
-        return _libros.Remove(libro);
+        return _repositorio.Eliminar(id);
     }
 
     public List<Libro> ObtenerTodos()
     {
-        return new List<Libro>(_libros);
+        return _repositorio.ObtenerTodos().ToList();
+    }
+
+    public Libro? ObtenerPorId(long id)
+    {
+        return _repositorio.ObtenerPorId(id);
     }
 
     public List<Libro> BuscarPorIsbn(string isbn)
     {
         if (string.IsNullOrWhiteSpace(isbn)) return new List<Libro>();
-        return _libros
-            .Where(l => l.Isbn.Contains(isbn.Trim(), StringComparison.OrdinalIgnoreCase))
+        string filtro = isbn.Trim();
+        return _repositorio.ObtenerTodos()
+            .Where(l => l.Isbn.Contains(filtro, StringComparison.OrdinalIgnoreCase))
             .ToList();
     }
 
     public List<Libro> BuscarPorTitulo(string titulo)
     {
         if (string.IsNullOrWhiteSpace(titulo)) return new List<Libro>();
-        return _libros
-            .Where(l => l.Titulo.Contains(titulo.Trim(), StringComparison.OrdinalIgnoreCase))
+        string filtro = titulo.Trim();
+        return _repositorio.ObtenerTodos()
+            .Where(l => l.Titulo.Contains(filtro, StringComparison.OrdinalIgnoreCase))
             .ToList();
     }
 
     public List<Libro> BuscarPorAutor(string autor)
     {
         if (string.IsNullOrWhiteSpace(autor)) return new List<Libro>();
-        return _libros
-            .Where(l => l.Autor.Contains(autor.Trim(), StringComparison.OrdinalIgnoreCase))
+        string filtro = autor.Trim();
+        return _repositorio.ObtenerTodos()
+            .Where(l => l.Autor.Contains(filtro, StringComparison.OrdinalIgnoreCase))
             .ToList();
     }
 
     public List<Libro> OrdenarPorTitulo()
     {
-        return _libros
+        return _repositorio.ObtenerTodos()
             .OrderBy(l => l.Titulo, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 
     public List<Libro> OrdenarPorAnio()
     {
-        return _libros
+        return _repositorio.ObtenerTodos()
             .OrderBy(l => l.Anio)
+            .ThenBy(l => l.Titulo, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
 
     public int ObtenerTotalLibros()
     {
-        return _libros.Count;
+        return _repositorio.ContarTotal();
     }
 
     public int ObtenerLibrosDisponibles()
     {
-        return _libros.Count(l => l.Disponible);
+        return _repositorio.ContarDisponibles();
     }
 
     public int ObtenerLibrosPrestados()
     {
-        return _libros.Count(l => !l.Disponible);
+        int total = _repositorio.ContarTotal();
+        int disponibles = _repositorio.ContarDisponibles();
+        return Math.Max(0, total - disponibles);
     }
 }
